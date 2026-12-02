@@ -54,6 +54,14 @@ refuses host_env --ssh-key "$TMP/key.pub" --bogus; check "refuses unknown flag" 
 FRIEND=(--ssh-key "$TMP/key.pub" --mode friend --name boite-alex --ip 192.168.1.230/24 --gw 192.168.1.254
   --public-url https://boite-alex.example.org --proxy-ip 192.168.1.210 --ref v1.0.0)
 ( host_env "${FRIEND[@]}" ); check "friend options validate" $?
+refuses host_env --ssh-key "$TMP/key.pub" --files-port 7337; check "refuses files port equal to Boite port" $?
+refuses host_env --ssh-key "$TMP/key.pub" --files-url http://files.example; check "refuses plain-http files url" $?
+( host_env --ssh-key "$TMP/key.pub" --no-files --files-port 7337 ); check "--no-files skips the port clash" $?
+( host_env --ssh-key "$TMP/key.pub"; [ "$(guest_args)" = "--mode owner --name boite --port 7337 --files-port 8080" ] )
+check "guest args install files by default" $?
+( host_env --ssh-key "$TMP/key.pub" --no-files; guest_args | grep -q -- '--no-files$' ); check "guest args pass --no-files" $?
+( host_env "${FRIEND[@]}" --files-url https://files-alex.example.org; guest_args | grep -q -- '--files-port 8080 --files-url https://files-alex.example.org$' )
+check "guest args pass --files-url" $?
 
 # --- cloud-init user-data ---------------------------------------------
 ( host_env "${FRIEND[@]}" --with-redroid; render_user_data "$TMP/key.pub" ) > "$TMP/user-data.yaml"
@@ -91,6 +99,35 @@ grep -qx 'KillMode=mixed' "$TMP/owner.service"; check "unit KillMode=mixed" $?
 ( . "$ROOT/lib/log.sh"; . "$ROOT/guest/lib/common.sh"; . "$ROOT/guest/lib/boite_core.sh"
   render_unit 0.0.0.0 7337 boite-alex https://x.example ) > "$TMP/friend.service"
 grep -qx 'Environment=BOITE_PUBLIC_URL=https://x.example' "$TMP/friend.service"; check "friend unit has public URL" $?
+
+# --- file manager -----------------------------------------------------
+( guest_env; [ "$WITH_FILES" = 1 ] && [ "$FILES_HOST" = 127.0.0.1 ] && [ "$FILES_PORT" = 8080 ] )
+check "guest owner files on loopback:8080" $?
+( guest_env --mode friend --public-url https://x.example --proxy-ip 192.168.1.210; [ "$FILES_HOST" = 0.0.0.0 ] )
+check "guest friend files on 0.0.0.0" $?
+refuses guest_env --files-port 7337; check "guest refuses files port equal to Boite port" $?
+fb_env() { . "$ROOT/lib/log.sh"; . "$ROOT/guest/lib/common.sh"; . "$ROOT/guest/lib/filebrowser.sh"; }
+( fb_env; render_fb_config 0.0.0.0 8080 boite-alex https://files-alex.example.org 192.168.1.210 ) > "$TMP/fb-friend.yaml"
+( fb_env; render_fb_config 127.0.0.1 8080 boite "" "" ) > "$TMP/fb-owner.yaml"
+grep -q '^    - path: "/home/boite/files"$' "$TMP/fb-owner.yaml"; check "files source is ~boite/files" $?
+! grep -q 'adminPassword' "$TMP/fb-owner.yaml"; check "no admin password in the config" $?
+! grep -q 'trustProxyHeaders' "$TMP/fb-owner.yaml"; check "owner config trusts no proxy" $?
+grep -q '^    - "192.168.1.210"$' "$TMP/fb-friend.yaml"; check "friend config trusts the proxy only" $?
+grep -q '^  externalUrl: "https://files-alex.example.org"$' "$TMP/fb-friend.yaml"; check "friend config has the external URL" $?
+if "$PY" -c 'import yaml' 2>/dev/null; then
+  "$PY" - "$TMP/fb-friend.yaml" <<'EOF'
+import sys, yaml
+d = yaml.safe_load(open(sys.argv[1]))
+assert d["http"] == {"listen": "0.0.0.0", "port": 8080, "externalUrl": "https://files-alex.example.org",
+                     "trustProxyHeaders": True, "trustedProxies": ["192.168.1.210"]}
+assert d["server"]["database"]["path"] == "/home/boite/.local/share/filebrowser/database.sqlite"
+assert d["auth"]["methods"]["password"]["adminUsername"] == "admin"
+EOF
+  check "file manager config is valid YAML" $?
+fi
+( fb_env; render_fb_unit ) > "$TMP/filebrowser.service"
+grep -qx 'ExecStart=/usr/local/bin/filebrowser -c %h/.config/filebrowser/config.yaml' "$TMP/filebrowser.service"
+check "file manager unit ExecStart" $?
 
 # --- files -------------------------------------------------------------
 "$PY" -m json.tool "$ROOT/guest/files/policy-friend.json" >/dev/null; check "policy is valid JSON" $?

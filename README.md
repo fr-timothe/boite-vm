@@ -47,6 +47,8 @@ Boite listens on `127.0.0.1:7337`. Next steps, printed at the end:
 3. In the VM: `sudo -iu boite ~/.local/lib/boite/boite-core group join`,
    paste the link, then Ctrl+D.
 4. Sign Claude Code in from Boite: Settings, Providers.
+5. Files: FileBrowser Quantum listens on `127.0.0.1:8080` (see
+   [File manager](#file-manager)).
 
 ### Friend VM
 
@@ -68,8 +70,33 @@ proxy in. Next steps:
    `sudo -iu boite env BOITE_PUBLIC_URL=https://boite-alex.example.org ~/.local/lib/boite/boite-core pair --owner`
 3. The friend pastes it in their desktop app (Settings, Machines and updates)
    and signs their own agents in.
+4. File manager: a second reverse-proxy route, e.g.
+   `https://files-alex.example.org` to `http://<vm-ip>:8080` (pass it as
+   `--files-url` for share links). Send the friend the first password:
+   `sudo cat /var/lib/boite-vm/filebrowser-admin-password`.
 
 The friend never gets SSH: you keep the admin account.
+
+### File manager
+
+Each VM gets [FileBrowser Quantum](https://github.com/gtsteffaniak/filebrowser)
+(the maintained fork of File Browser, which is archived), so files can be
+dropped in from a browser. It serves `~boite/files`, where Boite's agents read
+them, and runs as the user `boite` (`filebrowser.service`, systemd user unit).
+
+- Binary: `/usr/local/bin/filebrowser`, release `v2.1.0-stable` by default,
+  checked against the SHA-256 GitHub records for it. It does not update
+  itself: run `guest/boite-setup.sh --files-version <tag>` again.
+- Config: `~boite/.config/filebrowser/config.yaml`; database and cache:
+  `~boite/.local/share/filebrowser/`.
+- Login: user `admin`. Setup sets a random first password, never logged,
+  kept root-only in `/var/lib/boite-vm/filebrowser-admin-password`. The
+  first login asks for a new one.
+- Owner mode listens on `127.0.0.1`; `boite-setup.sh --files-host 0.0.0.0`
+  opens it to the LAN (no firewall in owner mode: the script warns).
+- Friend mode listens on `0.0.0.0`; ufw lets only `--proxy-ip` in, and the
+  config trusts forwarded headers from that address only.
+- `--no-files` skips it.
 
 ## Options
 
@@ -91,6 +118,7 @@ The friend never gets SSH: you keep the admin account.
 | `--public-url`, `--proxy-ip` | | Friend mode |
 | `--port <n>` | `7337` | Boite port |
 | `--with-redroid` | off | Prepare Redroid (Android in Docker) for `boite device` |
+| `--no-files`, `--files-port`, `--files-url` | on, `8080` | [File manager](#file-manager) |
 | `--repo`, `--ref` | `fr-timothe/boite-vm`, `main` | What the guest fetches |
 | `--no-start`, `--no-wait`, `-y` | | Script behaviour |
 
@@ -107,8 +135,9 @@ The guest script also runs alone, as root, in any Ubuntu 26.04 x86_64 machine:
 | Google Chrome, Xvfb, openbox (for `boite browser` and `boite desktop`) | yes | yes |
 | Docker Engine and Compose | yes | with `--with-redroid` |
 | Tailscale (`boite` is operator, login stays manual) | yes | no |
+| FileBrowser Quantum on `~boite/files` | `127.0.0.1:8080` | `0.0.0.0:8080`, proxy only |
 | Admin policy `/etc/boite/policy.json` | no | yes |
-| ufw: inbound SSH from the LAN, Boite from the proxy; no outbound to private ranges | no | yes |
+| ufw: inbound SSH from the LAN, Boite and files from the proxy; no outbound to private ranges | no | yes |
 
 Boite runs as the user `boite` (no password, no sudo) from
 `~boite/.local/lib/boite/`, the layout its self-update needs: the core then
@@ -141,6 +170,9 @@ updates itself from the app.
   why the friend policy does not turn it off.
 - That the core binds to `0.0.0.0` behind ufw and serves a proxied HTTPS
   origin as expected.
+- FileBrowser Quantum on Linux: the config and the admin password step were
+  tried with its Windows build only. Running `user set` while the service
+  runs was not tried.
 - Boite releases are all nightlies so far (latest read:
   v2.0.0-nightly.20261130.1).
 
@@ -151,8 +183,8 @@ bash tests/run.sh
 ```
 
 Offline: `bash -n` and line endings of every script, option parsing, the
-cloud-init user-data (parsed as YAML when PyYAML is present), the systemd unit
-and the policy file. ShellCheck (`.shellcheckrc`) passes at warning level.
+cloud-init user-data and the file manager config (parsed as YAML when PyYAML
+is present), the systemd units and the policy file. ShellCheck (`.shellcheckrc`) passes at warning level.
 
 ## Layout
 

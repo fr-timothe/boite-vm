@@ -16,6 +16,7 @@ its own license and terms: read them before you use it.
 | Google Chrome | Google | dl.google.com |
 | Docker Engine and Compose | Docker | download.docker.com |
 | Tailscale | Tailscale | tailscale.com/install.sh |
+| FileBrowser Quantum (Apache-2.0) | gtsteffaniak | GitHub releases of `gtsteffaniak/filebrowser` |
 | Redroid image | remote-android | Docker Hub `redroid/redroid` |
 | adb, scrcpy, Xvfb, openbox, ufw and other packages | their projects, packaged by Ubuntu | Ubuntu archive |
 
