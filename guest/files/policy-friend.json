@@ -1,0 +1,5 @@
+{
+  "analytics": "off",
+  "issueReports": false,
+  "network": { "tailscaleServe": false }
+}

@@ -1,0 +1,27 @@
+# Redroid: Android in a container, for Boite's mobile tests.
+# Goes to the Boite VM (step 8), never to the Docker VM.
+# Docs: https://github.com/remote-android/redroid-doc (master, read 2026-12-01).
+# Needs the binder_linux module loaded with three devices (plan/08-boite-vm.md).
+services:
+  redroid:
+    # Any tag from the redroid-doc README works (8.1 to 16, "_64only" variants).
+    image: redroid/redroid:14.0.0-latest
+    container_name: redroid
+    privileged: true
+    # Started on demand by Boite (`docker compose up -d`), not at boot:
+    # Android holds RAM while it runs.
+    restart: "no"
+    ports:
+      # adb has no authentication: localhost only, never the LAN.
+      - "127.0.0.1:5555:5555"
+    volumes:
+      - ./data:/data
+    command:
+      # Kernel 6.12 has no ashmem; memfd replaces it.
+      - androidboot.use_memfd=true
+      # No GPU in the VM: software rendering (the default, set for clarity).
+      - androidboot.redroid_gpu_mode=guest
+      # Cloudflare resolvers (homelab rule); the default would be 8.8.8.8.
+      - androidboot.redroid_net_ndns=2
+      - androidboot.redroid_net_dns1=1.1.1.1
+      - androidboot.redroid_net_dns2=1.0.0.1
