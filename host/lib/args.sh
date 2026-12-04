@@ -34,9 +34,15 @@ Boite
   --mode owner|friend   owner: your own Boite; friend: someone else's,
                         locked by an admin policy (default: owner)
   --public-url <url>    HTTPS address of a reverse proxy (friend mode)
-  --proxy-ip <address>  Only address allowed to reach Boite (friend mode)
+  --proxy-ip <address>  Only address allowed to reach Boite (friend mode) and the
+                        file manager (owner mode: opens it to that proxy)
   --port <n>            Boite port (default: 7337)
   --with-redroid        Prepare Redroid (Android in Docker) for boite device
+
+Files (FileBrowser Quantum, a web file manager on ~boite/files)
+  --no-files            Do not install it
+  --files-port <n>      Port (default: 8080; friend: reachable from --proxy-ip only)
+  --files-url <url>     Its HTTPS address on the reverse proxy (share links)
 
 Script
   --repo <owner/name>   Repo the guest fetches (default: fr-timothe/boite-vm)
@@ -55,6 +61,7 @@ set_defaults() {
   SNIPPETS=local; UBUNTU=resolute
   SSH_KEY_FILE=""; ADMIN_USER=ubuntu
   MODE=owner; PUBLIC_URL=""; PROXY_IP=""; PORT=7337; WITH_REDROID=0
+  WITH_FILES=1; FILES_PORT=8080; FILES_URL=""
   REPO=fr-timothe/boite-vm; REF=main
   START=1; WAIT=1; ASSUME_YES=0
 }
@@ -82,6 +89,9 @@ parse_args() {
       --proxy-ip) PROXY_IP="$2"; shift ;;
       --port) PORT="$2"; shift ;;
       --with-redroid) WITH_REDROID=1 ;;
+      --no-files) WITH_FILES=0 ;;
+      --files-port) FILES_PORT="$2"; shift ;;
+      --files-url) FILES_URL="$2"; shift ;;
       --repo) REPO="$2"; shift ;;
       --ref) REF="$2"; shift ;;
       --no-start) START=0; WAIT=0 ;;
@@ -113,10 +123,18 @@ validate_args() {
   fi
   [[ "$REF" =~ ^[A-Za-z0-9._/-]+$ ]] || die "--ref has unexpected characters"
   [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "--repo is owner/name"
+  [[ "$FILES_PORT" =~ ^[0-9]+$ ]] || die "--files-port is a number"
+  [ "$WITH_FILES" = 0 ] || [ "$FILES_PORT" != "$PORT" ] || die "--files-port must differ from --port"
+  [ -z "$FILES_URL" ] || [[ "$FILES_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] \
+    || die "--files-url is https://<host>"
   if [ "$MODE" = friend ]; then
     [[ "$PUBLIC_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || die "friend mode needs --public-url https://<host>"
     [[ "$PROXY_IP" =~ ^[0-9.]+$ ]] || die "friend mode needs --proxy-ip, the reverse proxy's address"
     [ "$IP" != dhcp ] || die "friend mode needs a fixed --ip: the reverse proxy points at it"
+  elif [ -n "$PROXY_IP" ]; then
+    [[ "$PROXY_IP" =~ ^[0-9.]+$ ]] || die "--proxy-ip is an IPv4 address"
+    [ "$WITH_FILES" = 1 ] || die "--proxy-ip in owner mode opens the file manager: drop --no-files"
+    [ "$IP" != dhcp ] || die "--proxy-ip needs a fixed --ip: the reverse proxy points at it"
   fi
   return 0
 }

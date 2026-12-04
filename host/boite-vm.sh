@@ -36,6 +36,9 @@ show_plan() {
 EOF
   [ "$MODE" = friend ] && echo "  Boite on ${IP%/*}:${PORT}, reachable from ${PROXY_IP} only, public URL ${PUBLIC_URL}"
   [ "$WITH_REDROID" = 1 ] && echo "  Redroid prepared (Docker, binder, adb)"
+  if [ "$WITH_FILES" = 1 ]; then
+    echo "  File manager (FileBrowser Quantum) on port ${FILES_PORT}${PROXY_IP:+, from ${PROXY_IP} only}${FILES_URL:+, ${FILES_URL}}"
+  fi
   echo
   confirm "Create it?" || die "Stopped, nothing created"
 }

@@ -13,8 +13,16 @@ guest_args() {
   local args="--mode $MODE --name $VM_NAME --port $PORT"
   if [ "$MODE" = friend ]; then
     args="$args --public-url $PUBLIC_URL --proxy-ip $PROXY_IP"
+  elif [ -n "$PROXY_IP" ]; then
+    args="$args --proxy-ip $PROXY_IP"
   fi
   [ "$WITH_REDROID" = 1 ] && args="$args --with-redroid"
+  if [ "$WITH_FILES" = 1 ]; then
+    args="$args --files-port $FILES_PORT"
+    [ -z "$FILES_URL" ] || args="$args --files-url $FILES_URL"
+  else
+    args="$args --no-files"
+  fi
   printf '%s\n' "$args"
 }
 
