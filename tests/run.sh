@@ -142,6 +142,14 @@ fi
 grep -qx 'ExecStart=/usr/local/bin/filebrowser -c %h/.config/filebrowser/config.yaml' "$TMP/filebrowser.service"
 check "file manager unit ExecStart" $?
 
+# --- apt keys ------------------------------------------------------------
+echo '-----BEGIN PGP PUBLIC KEY BLOCK-----' > "$TMP/armored.key"
+printf '\231\002\r\004' > "$TMP/binary.key"
+( . "$ROOT/lib/log.sh"; . "$ROOT/guest/lib/common.sh"; [ "$(keyring_ext "$TMP/armored.key")" = asc ] )
+check "armored apt key is named .asc" $?
+( . "$ROOT/lib/log.sh"; . "$ROOT/guest/lib/common.sh"; [ "$(keyring_ext "$TMP/binary.key")" = gpg ] )
+check "binary apt key (GitHub CLI) is named .gpg" $?
+
 # --- files -------------------------------------------------------------
 "$PY" -m json.tool "$ROOT/guest/files/policy-friend.json" >/dev/null; check "policy is valid JSON" $?
 
