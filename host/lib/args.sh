@@ -34,7 +34,8 @@ Boite
   --mode owner|friend   owner: your own Boite; friend: someone else's,
                         locked by an admin policy (default: owner)
   --public-url <url>    HTTPS address of a reverse proxy (friend mode)
-  --proxy-ip <address>  Only address allowed to reach Boite (friend mode)
+  --proxy-ip <address>  Only address allowed to reach Boite (friend mode) and the
+                        file manager (owner mode: opens it to that proxy)
   --port <n>            Boite port (default: 7337)
   --with-redroid        Prepare Redroid (Android in Docker) for boite device
 
@@ -130,6 +131,10 @@ validate_args() {
     [[ "$PUBLIC_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || die "friend mode needs --public-url https://<host>"
     [[ "$PROXY_IP" =~ ^[0-9.]+$ ]] || die "friend mode needs --proxy-ip, the reverse proxy's address"
     [ "$IP" != dhcp ] || die "friend mode needs a fixed --ip: the reverse proxy points at it"
+  elif [ -n "$PROXY_IP" ]; then
+    [[ "$PROXY_IP" =~ ^[0-9.]+$ ]] || die "--proxy-ip is an IPv4 address"
+    [ "$WITH_FILES" = 1 ] || die "--proxy-ip in owner mode opens the file manager: drop --no-files"
+    [ "$IP" != dhcp ] || die "--proxy-ip needs a fixed --ip: the reverse proxy points at it"
   fi
   return 0
 }

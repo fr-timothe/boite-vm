@@ -62,6 +62,11 @@ check "guest args install files by default" $?
 ( host_env --ssh-key "$TMP/key.pub" --no-files; guest_args | grep -q -- '--no-files$' ); check "guest args pass --no-files" $?
 ( host_env "${FRIEND[@]}" --files-url https://files-alex.example.org; guest_args | grep -q -- '--files-port 8080 --files-url https://files-alex.example.org$' )
 check "guest args pass --files-url" $?
+OWNER_PROXY=(--ssh-key "$TMP/key.pub" --ip 192.168.1.222/24 --gw 192.168.1.254 --proxy-ip 192.168.1.210)
+( host_env "${OWNER_PROXY[@]}"; [ "$(guest_args)" = "--mode owner --name boite --port 7337 --proxy-ip 192.168.1.210 --files-port 8080" ] )
+check "owner --proxy-ip reaches the guest" $?
+refuses host_env --ssh-key "$TMP/key.pub" --proxy-ip 192.168.1.210; check "refuses owner --proxy-ip on dhcp" $?
+refuses host_env "${OWNER_PROXY[@]}" --no-files; check "refuses owner --proxy-ip with --no-files" $?
 
 # --- cloud-init user-data ---------------------------------------------
 ( host_env "${FRIEND[@]}" --with-redroid; render_user_data "$TMP/key.pub" ) > "$TMP/user-data.yaml"
@@ -106,6 +111,14 @@ check "guest owner files on loopback:8080" $?
 ( guest_env --mode friend --public-url https://x.example --proxy-ip 192.168.1.210; [ "$FILES_HOST" = 0.0.0.0 ] )
 check "guest friend files on 0.0.0.0" $?
 refuses guest_env --files-port 7337; check "guest refuses files port equal to Boite port" $?
+( guest_env --proxy-ip 192.168.1.210; [ "$HOST" = 127.0.0.1 ] && [ "$FILES_HOST" = 0.0.0.0 ] )
+check "guest owner with proxy: Boite on loopback, files on 0.0.0.0" $?
+( . "$ROOT/lib/log.sh"; . "$ROOT/guest/lib/common.sh"; . "$ROOT/guest/lib/lockdown.sh"
+  render_files_nft 192.168.1.210 8080 ) > "$TMP/files.nft"
+grep -qx '    tcp dport 8080 ip saddr 192.168.1.210 accept' "$TMP/files.nft" \
+  && grep -qx '    tcp dport 8080 drop' "$TMP/files.nft" && grep -qx '    iifname "lo" accept' "$TMP/files.nft"
+check "owner nft table: proxy and loopback in, rest dropped" $?
+! grep -q 'flush ruleset' "$TMP/files.nft"; check "owner nft table leaves other rules alone" $?
 fb_env() { . "$ROOT/lib/log.sh"; . "$ROOT/guest/lib/common.sh"; . "$ROOT/guest/lib/filebrowser.sh"; }
 ( fb_env; render_fb_config 0.0.0.0 8080 boite-alex https://files-alex.example.org 192.168.1.210 ) > "$TMP/fb-friend.yaml"
 ( fb_env; render_fb_config 127.0.0.1 8080 boite "" "" ) > "$TMP/fb-owner.yaml"

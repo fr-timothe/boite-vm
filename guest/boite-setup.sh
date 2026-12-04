@@ -33,13 +33,15 @@ Usage: boite-setup.sh [options]   (as root, in the VM)
                          the firewall lets only --proxy-ip in)
   --port <n>             Port (default: 7337)
   --public-url <url>     HTTPS address of the reverse proxy (friend)
-  --proxy-ip <address>   Only address allowed to reach Boite (friend)
+  --proxy-ip <address>   Only address allowed to reach Boite (friend) and the
+                         file manager (both modes; owner: opens it to the proxy)
   --with-redroid         Prepare Redroid (needs Docker)
   --boite-version <tag>  Release to install (default: newest)
 
 File manager (FileBrowser Quantum on ~boite/files)
   --no-files             Do not install it
-  --files-host <address> Listen address (default: same as --host)
+  --files-host <address> Listen address (default: same as --host; owner with
+                         --proxy-ip: 0.0.0.0)
   --files-port <n>       Port (default: 8080; friend: only --proxy-ip gets in)
   --files-url <url>      Its HTTPS address, used in share links
   --files-version <tag>  Release (default: v2.1.0-stable)
@@ -79,10 +81,22 @@ parse_guest_args() {
   else
     [ -n "$HOST" ] || HOST=127.0.0.1
   fi
-  [ -n "$FILES_HOST" ] || FILES_HOST="$HOST"
+  if [ -z "$FILES_HOST" ]; then
+    FILES_HOST="$HOST"
+    [ "$MODE" = owner ] && [ -n "$PROXY_IP" ] && FILES_HOST=0.0.0.0
+  fi
   [[ "$PORT" =~ ^[0-9]+$ && "$FILES_PORT" =~ ^[0-9]+$ ]] || die "--port and --files-port are numbers"
   [ "$WITH_FILES" = 0 ] || [ "$FILES_PORT" != "$PORT" ] || die "--files-port must differ from --port"
   return 0
+}
+
+# Prints how the file manager is reached.
+files_address() {
+  if [ -n "$PROXY_IP" ]; then
+    echo "reverse proxy ${FILES_URL:-https://<files address>} -> http://$(hostname -I | awk '{print $1}'):${FILES_PORT}"
+  else
+    echo "http://${FILES_HOST}:${FILES_PORT}"
+  fi
 }
 
 # Prints what is left to do by hand.
@@ -99,9 +113,9 @@ next_steps() {
   4. Sign Claude Code in from Boite: Settings, Providers.
 EOF
     [ "$WITH_FILES" = 0 ] || cat <<EOF
-  Files: http://${FILES_HOST}:${FILES_PORT}, user admin, first password: sudo cat ${FB_PASSWORD_FILE}
-     (the first login asks for a new one). Dropped files land in ~${BOITE_USER}/files,
-     where the agents read them.
+  5. Files: $(files_address), user admin,
+     first password: sudo cat ${FB_PASSWORD_FILE} (the first login asks for a new one).
+     Dropped files land in ~${BOITE_USER}/files, where the agents read them.
 EOF
   else
     cat <<EOF
@@ -114,7 +128,7 @@ EOF
      and signs their own agents in from Settings, Providers.
 EOF
     [ "$WITH_FILES" = 0 ] || cat <<EOF
-  4. Files: reverse proxy ${FILES_URL:-https://<files address>} -> http://$(hostname -I | awk '{print $1}'):${FILES_PORT}.
+  4. Files: $(files_address).
      User admin, first password: sudo cat ${FB_PASSWORD_FILE} (send it like a
      password; the friend's first login asks for a new one). Files land in ~${BOITE_USER}/files.
 EOF
@@ -151,9 +165,14 @@ main() {
   start_boite "$HOST" "$PORT" "$NAME" "$PUBLIC_URL"
   if [ "$WITH_FILES" = 1 ]; then
     install_filebrowser "$FILES_TAG"
-    [ "$MODE" = owner ] && [ "$FILES_HOST" != 127.0.0.1 ] \
-      && warn "Files listen on ${FILES_HOST} with no firewall in owner mode: the LAN reaches the login page"
-    start_filebrowser "$FILES_HOST" "$FILES_PORT" "$NAME" "$FILES_URL" "$([ "$MODE" = friend ] && echo "$PROXY_IP")"
+    if [ "$MODE" = owner ] && [ "$FILES_HOST" != 127.0.0.1 ]; then
+      if [ -n "$PROXY_IP" ]; then
+        firewall_owner_files "$PROXY_IP" "$FILES_PORT"
+      else
+        warn "Files listen on ${FILES_HOST} with no firewall: the LAN reaches the login page (pass --proxy-ip)"
+      fi
+    fi
+    start_filebrowser "$FILES_HOST" "$FILES_PORT" "$NAME" "$FILES_URL" "$PROXY_IP"
   fi
 
   touch "$STATE_DIR/setup.done"
