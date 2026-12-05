@@ -101,8 +101,9 @@ files_address() {
 
 # Prints what is left to do by hand.
 next_steps() {
-  # shellcheck disable=SC2088  # printed for the user, expanded by their shell
-  local core="~/.local/lib/boite/boite-core"
+  # Absolute: a "~" in the printed command would expand in the caller's
+  # shell (the admin's home) before sudo switches to the boite user.
+  local core="${BOITE_DIR}/boite-core"
   echo
   echo "Boite is installed. Next steps:"
   if [ "$MODE" = owner ]; then

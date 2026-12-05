@@ -104,6 +104,10 @@ grep -qx 'KillMode=mixed' "$TMP/owner.service"; check "unit KillMode=mixed" $?
 ( . "$ROOT/lib/log.sh"; . "$ROOT/guest/lib/common.sh"; . "$ROOT/guest/lib/boite_core.sh"
   render_unit 0.0.0.0 7337 boite-alex https://x.example ) > "$TMP/friend.service"
 grep -qx 'Environment=BOITE_PUBLIC_URL=https://x.example' "$TMP/friend.service"; check "friend unit has public URL" $?
+( guest_env; next_steps ) > "$TMP/next-owner.txt" 2>/dev/null
+grep -q 'sudo -iu boite /home/boite/.local/lib/boite/boite-core group join' "$TMP/next-owner.txt" \
+  && ! grep -q '~/.local' "$TMP/next-owner.txt"
+check "next steps give the core's absolute path" $?
 
 # --- file manager -----------------------------------------------------
 ( guest_env; [ "$WITH_FILES" = 1 ] && [ "$FILES_HOST" = 127.0.0.1 ] && [ "$FILES_PORT" = 8080 ] )
