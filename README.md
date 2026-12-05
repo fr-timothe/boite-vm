@@ -46,7 +46,7 @@ stays on `127.0.0.1`). Next steps, printed at the end:
 
 1. `sudo tailscale up` (add `--login-server <url>` for Headscale).
 2. Desktop app: Settings, Machines and updates, Add a device, Copy link.
-3. In the VM: `sudo -iu boite ~/.local/lib/boite/boite-core group join`,
+3. In the VM: `sudo -iu boite /home/boite/.local/lib/boite/boite-core group join`,
    paste the link, then Ctrl+D.
 4. Sign Claude Code in from Boite: Settings, Providers.
 5. Files: a reverse-proxy route, `https://files.example.org` to
@@ -70,7 +70,7 @@ proxy in. Next steps:
    WebSockets on, `Host` and `Origin` headers kept. Never plain HTTP on the
    internet.
 2. Make the friend's owner link (it works once; send it like a password):
-   `sudo -iu boite env BOITE_PUBLIC_URL=https://boite-alex.example.org ~/.local/lib/boite/boite-core pair --owner`
+   `sudo -iu boite env BOITE_PUBLIC_URL=https://boite-alex.example.org /home/boite/.local/lib/boite/boite-core pair --owner`
 3. The friend pastes it in their desktop app (Settings, Machines and updates)
    and signs their own agents in.
 4. File manager: a second reverse-proxy route, e.g.
